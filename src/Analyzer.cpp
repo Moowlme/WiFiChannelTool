@@ -62,6 +62,13 @@ double clampScore(double score) {
     return std::max(0.0, std::min(100.0, score));
 }
 
+double safeWeight(double value) {
+    if (!std::isfinite(value) || value < 0.0) {
+        return 1.0;
+    }
+    return value;
+}
+
 int inferCenterChannel(int primaryChannel, int widthMHz) {
     // 扫描结果通常只给 primary channel，但宽信道的真实占用要看中心信道。
     // 例如 36/40/44/48 都属于 80 MHz center 42 这一块。
@@ -143,9 +150,17 @@ std::string bandName(Band band) {
     }
 }
 
-AnalysisResult Analyzer::analyze(const ScanResult& scan) const {
+AnalysisResult Analyzer::analyze(const ScanResult& scan, const ScoringWeights& weights) const {
     AnalysisResult result;
     result.warnings = scan.warnings;
+    const ScoringWeights effectiveWeights{
+        safeWeight(weights.interference),
+        safeWeight(weights.density),
+        safeWeight(weights.strongSignal),
+        safeWeight(weights.dfs),
+        safeWeight(weights.regulatory),
+        safeWeight(weights.stability)
+    };
     if (scan.requestedBandwidthMHz != 80) {
         result.warnings.push_back("Analyzer is tuned for 80 MHz; non-80 MHz request was normalized to 80 MHz.");
     }
@@ -183,32 +198,33 @@ AnalysisResult Analyzer::analyze(const ScanResult& scan) const {
                 score.strongestOverlapDbm = std::max(score.strongestOverlapDbm, static_cast<double>(network.signalDbm));
                 const double overlapRatio = overlapRatio80MHz(block, network);
                 const double widthWeight = std::sqrt(static_cast<double>(normalizedWidth(network.widthMHz)) / 80.0);
-                const double networkPenalty = networkPenaltyDbm(network.signalDbm) * widthWeight * overlapRatio;
+                const double networkPenalty = networkPenaltyDbm(network.signalDbm) * widthWeight * overlapRatio *
+                    effectiveWeights.interference;
                 score.interferencePenalty += networkPenalty;
                 if (network.signalDbm >= -55) {
-                    score.strongSignalPenalty += 10.0 * overlapRatio;
+                    score.strongSignalPenalty += 10.0 * overlapRatio * effectiveWeights.strongSignal;
                 } else if (network.signalDbm >= -65) {
-                    score.strongSignalPenalty += 4.0 * overlapRatio;
+                    score.strongSignalPenalty += 4.0 * overlapRatio * effectiveWeights.strongSignal;
                 }
             }
         }
 
         score.densityPenalty = std::min(18.0,
             static_cast<double>(score.overlappingNetworks) * 1.5 +
-            std::max(0, score.overlappingNetworks - 3) * 2.0);
+            std::max(0, score.overlappingNetworks - 3) * 2.0) * effectiveWeights.density;
 
         if (isUnknownCountry(scan.countryCode)) {
             // Windows 通常拿不到 regulatory domain。未知时仍可分析，但要降低置信度。
-            score.regulatoryPenalty = 2.0;
+            score.regulatoryPenalty = 2.0 * effectiveWeights.regulatory;
             score.reasons.push_back("Regulatory domain is unknown; score confidence is reduced.");
         }
 
         if (block.dfs) {
             // DFS 并不代表不能用，只是有雷达检测、CAC 等待和客户端兼容性风险。
-            score.dfsPenalty = isUnknownCountry(scan.countryCode) ? 11.0 : 8.0;
+            score.dfsPenalty = (isUnknownCountry(scan.countryCode) ? 11.0 : 8.0) * effectiveWeights.dfs;
             score.reasons.push_back("DFS channel: usable on many devices, but radar detection can force a move.");
         } else {
-            score.stabilityBonus += 4.0;
+            score.stabilityBonus += 4.0 * effectiveWeights.stability;
             score.reasons.push_back("Non-DFS block: generally more stable for client compatibility.");
         }
 
@@ -219,7 +235,7 @@ AnalysisResult Analyzer::analyze(const ScanResult& scan) const {
             currentNetwork.channel = scan.currentChannel;
             currentNetwork.widthMHz = 20;
             if (overlaps80MHz(block, currentNetwork)) {
-                score.stabilityBonus += 2.0;
+                score.stabilityBonus += 2.0 * effectiveWeights.stability;
                 score.reasons.push_back("Contains the current primary channel, so switching cost may be lower.");
             }
         }
@@ -245,6 +261,15 @@ AnalysisResult Analyzer::analyze(const ScanResult& scan) const {
                   << " + stability-offset " << score.stabilityBonus
                   << " - DFS/regulatory " << riskPenalty << ".";
         score.reasons.push_back(breakdown.str());
+
+        std::ostringstream weightSummary;
+        weightSummary << "Weights: interference=" << std::fixed << std::setprecision(2) << effectiveWeights.interference
+                      << ", density=" << effectiveWeights.density
+                      << ", strong-signal=" << effectiveWeights.strongSignal
+                      << ", DFS=" << effectiveWeights.dfs
+                      << ", regulatory=" << effectiveWeights.regulatory
+                      << ", stability=" << effectiveWeights.stability << ".";
+        score.reasons.push_back(weightSummary.str());
 
         result.scores.push_back(score);
     }

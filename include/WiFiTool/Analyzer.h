@@ -11,7 +11,7 @@ namespace wifi {
 class Analyzer {
 public:
     // 对一次扫描结果做完整分析，并返回按分数排序的候选列表和最终推荐。
-    AnalysisResult analyze(const ScanResult& scan) const;
+    AnalysisResult analyze(const ScanResult& scan, const ScoringWeights& weights = {}) const;
 
 private:
     // 按国家/地区构造候选 80 MHz 信道块，并应用保守的法规过滤。

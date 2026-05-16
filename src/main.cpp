@@ -180,6 +180,10 @@ int main(int argc, char** argv) {
         wifi::AppRunOptions options;
         wifi::applyConfigToRouterOptions(config, options.router);
         wifi::applyEnvironmentToRouterOptions(options.router);
+        options.scoringWeights = config.scoringWeights;
+        if (config.countryCode) {
+            options.countryOverride = *config.countryCode;
+        }
 
         std::vector<std::string> modeArgs;
         for (int i = 1; i < argc; ++i) {

@@ -20,7 +20,9 @@ struct LocalConfig {
     std::optional<std::string> routerPassword;
     std::optional<std::string> routerHostKey;
     std::optional<std::string> plinkPath;
+    std::optional<std::string> countryCode;
     std::optional<bool> autoApply;
+    ScoringWeights scoringWeights;
 };
 
 // 一次应用层运行请求。CLI 和 Qt UI 都通过这个结构调用核心流程，
@@ -32,6 +34,7 @@ struct AppRunOptions {
     bool readRouter = false;
     bool applyRouter = false;
     RouterConnectionOptions router;
+    ScoringWeights scoringWeights;
 };
 
 struct AppRunResult {

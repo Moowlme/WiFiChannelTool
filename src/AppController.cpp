@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cmath>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -48,6 +49,24 @@ std::optional<bool> parseBoolValue(const std::string& rawValue) {
         return false;
     }
     return std::nullopt;
+}
+
+std::optional<double> parseWeightValue(const std::string& rawValue) {
+    const std::string value = stripOptionalQuotes(rawValue);
+    try {
+        std::size_t consumed = 0;
+        const double parsed = std::stod(value, &consumed);
+        if (consumed == value.size() && std::isfinite(parsed) && parsed >= 0.0) {
+            return parsed;
+        }
+    } catch (...) {
+    }
+    return std::nullopt;
+}
+
+bool isUnknownCountryCode(const std::string& country) {
+    const std::string normalized = toAsciiLower(trim(country));
+    return normalized.empty() || normalized == "00" || normalized == "unknown";
 }
 
 std::string envOrEmpty(const char* name) {
@@ -114,8 +133,22 @@ LocalConfig loadConfigFile(const std::filesystem::path& path) {
             config.routerHostKey = value;
         } else if (key == "plink_path" || key == "plink") {
             config.plinkPath = value;
+        } else if (key == "country_code" || key == "country" || key == "country_override") {
+            config.countryCode = value;
         } else if (key == "auto_apply") {
             config.autoApply = parseBoolValue(value);
+        } else if (key == "weight_interference" || key == "interference_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.interference = *parsed;
+        } else if (key == "weight_density" || key == "density_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.density = *parsed;
+        } else if (key == "weight_strong_signal" || key == "strong_signal_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.strongSignal = *parsed;
+        } else if (key == "weight_dfs" || key == "dfs_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.dfs = *parsed;
+        } else if (key == "weight_regulatory" || key == "regulatory_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.regulatory = *parsed;
+        } else if (key == "weight_stability" || key == "stability_weight") {
+            if (const auto parsed = parseWeightValue(value)) config.scoringWeights.stability = *parsed;
         }
     }
 
@@ -279,6 +312,8 @@ AppRunResult AppController::run(const AppRunOptions& options) const {
     } else if (routerBefore && routerBefore->hasFiveGHzRadio &&
                !routerBefore->fiveGHzRadio.country.empty()) {
         result.scan.countryCode = routerBefore->fiveGHzRadio.country;
+    } else if (isUnknownCountryCode(result.scan.countryCode)) {
+        result.scan.countryCode = "CN";
     }
 
     result.displayScan = result.scan;
@@ -292,7 +327,7 @@ AppRunResult AppController::run(const AppRunOptions& options) const {
     }
 
     Analyzer analyzer;
-    result.analysis = analyzer.analyze(result.analysisScan);
+    result.analysis = analyzer.analyze(result.analysisScan, options.scoringWeights);
 
     if (options.applyRouter) {
         if (!router || result.analysis.scores.empty()) {

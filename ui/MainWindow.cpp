@@ -53,6 +53,15 @@ void setTableText(QTableWidget* table, int row, int column, const QString& text)
     table->setItem(row, column, item);
 }
 
+QDoubleSpinBox* makeWeightSpinBox() {
+    auto* spin = new QDoubleSpinBox;
+    spin->setRange(0.0, 5.0);
+    spin->setSingleStep(0.1);
+    spin->setDecimals(2);
+    spin->setValue(1.0);
+    return spin;
+}
+
 int normalizedWidth(int widthMHz) {
     if (widthMHz >= 160) return 160;
     if (widthMHz >= 80) return 80;
@@ -453,6 +462,22 @@ void MainWindow::buildUi() {
     routerForm->addRow(buttonRow);
     root->addWidget(routerBox);
 
+    auto* weightsBox = new QGroupBox("Scoring weights");
+    auto* weightsForm = new QFormLayout(weightsBox);
+    interferenceWeightEdit_ = makeWeightSpinBox();
+    densityWeightEdit_ = makeWeightSpinBox();
+    strongSignalWeightEdit_ = makeWeightSpinBox();
+    dfsWeightEdit_ = makeWeightSpinBox();
+    regulatoryWeightEdit_ = makeWeightSpinBox();
+    stabilityWeightEdit_ = makeWeightSpinBox();
+    weightsForm->addRow("Interference", interferenceWeightEdit_);
+    weightsForm->addRow("Density", densityWeightEdit_);
+    weightsForm->addRow("Strong signal", strongSignalWeightEdit_);
+    weightsForm->addRow("DFS risk", dfsWeightEdit_);
+    weightsForm->addRow("Regulatory risk", regulatoryWeightEdit_);
+    weightsForm->addRow("Stability", stabilityWeightEdit_);
+    root->addWidget(weightsBox);
+
     routerInfoLabel_ = new QLabel("Router status: not loaded");
     routerInfoLabel_->setWordWrap(true);
     recommendationLabel_ = new QLabel("Recommendation: none");
@@ -518,6 +543,16 @@ void MainWindow::loadConfigToUi() {
     passwordEdit_->setText(qs(options.password));
     hostKeyEdit_->setText(qs(options.hostKey));
     plinkEdit_->setText(qs(options.plinkPath));
+    countryEdit_->setPlaceholderText("CN");
+    if (config_.countryCode) {
+        countryEdit_->setText(qs(*config_.countryCode));
+    }
+    interferenceWeightEdit_->setValue(config_.scoringWeights.interference);
+    densityWeightEdit_->setValue(config_.scoringWeights.density);
+    strongSignalWeightEdit_->setValue(config_.scoringWeights.strongSignal);
+    dfsWeightEdit_->setValue(config_.scoringWeights.dfs);
+    regulatoryWeightEdit_->setValue(config_.scoringWeights.regulatory);
+    stabilityWeightEdit_->setValue(config_.scoringWeights.stability);
 
     if (config_.loaded) {
         appendLog(QString("Loaded config: %1").arg(QString::fromStdString(config_.path.string())));
@@ -540,7 +575,15 @@ void MainWindow::saveConfigFromUi() {
         output << "router_password=" << ss(passwordEdit_->text()) << "\n";
         output << "router_hostkey=" << ss(hostKeyEdit_->text()) << "\n";
         output << "plink_path=" << ss(plinkEdit_->text()) << "\n";
+        output << "country_code=" << (ss(countryEdit_->text()).empty() ? "CN" : ss(countryEdit_->text())) << "\n";
         output << "auto_apply=true\n";
+        output << "\n[scoring]\n";
+        output << "weight_interference=" << interferenceWeightEdit_->value() << "\n";
+        output << "weight_density=" << densityWeightEdit_->value() << "\n";
+        output << "weight_strong_signal=" << strongSignalWeightEdit_->value() << "\n";
+        output << "weight_dfs=" << dfsWeightEdit_->value() << "\n";
+        output << "weight_regulatory=" << regulatoryWeightEdit_->value() << "\n";
+        output << "weight_stability=" << stabilityWeightEdit_->value() << "\n";
         appendLog(QString("Saved config: %1").arg(QString::fromStdString(path.string())));
     });
 }
@@ -562,6 +605,12 @@ wifi::AppRunOptions MainWindow::runOptionsFromUi(bool readRouter, bool applyRout
     options.readRouter = readRouter;
     options.applyRouter = applyRouter;
     options.router = routerOptionsFromUi();
+    options.scoringWeights.interference = interferenceWeightEdit_->value();
+    options.scoringWeights.density = densityWeightEdit_->value();
+    options.scoringWeights.strongSignal = strongSignalWeightEdit_->value();
+    options.scoringWeights.dfs = dfsWeightEdit_->value();
+    options.scoringWeights.regulatory = regulatoryWeightEdit_->value();
+    options.scoringWeights.stability = stabilityWeightEdit_->value();
     return options;
 }
 

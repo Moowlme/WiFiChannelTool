@@ -3,6 +3,7 @@
 #include "WiFiTool/AppController.h"
 
 #include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
@@ -55,6 +56,12 @@ private:
     QLineEdit* hostKeyEdit_ = nullptr;
     QLineEdit* plinkEdit_ = nullptr;
     QLineEdit* countryEdit_ = nullptr;
+    QDoubleSpinBox* interferenceWeightEdit_ = nullptr;
+    QDoubleSpinBox* densityWeightEdit_ = nullptr;
+    QDoubleSpinBox* strongSignalWeightEdit_ = nullptr;
+    QDoubleSpinBox* dfsWeightEdit_ = nullptr;
+    QDoubleSpinBox* regulatoryWeightEdit_ = nullptr;
+    QDoubleSpinBox* stabilityWeightEdit_ = nullptr;
     QCheckBox* sampleCheck_ = nullptr;
     QLabel* routerInfoLabel_ = nullptr;
     QLabel* recommendationLabel_ = nullptr;

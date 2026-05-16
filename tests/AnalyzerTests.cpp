@@ -30,6 +30,12 @@ int main() {
     assert(!cleanResult.scores.empty());
     assert(cleanResult.recommendation.block.primaryChannel != 36);
 
+    wifi::ScoringWeights heavyInterference;
+    heavyInterference.interference = 2.0;
+    const auto heavyResult = analyzer.analyze(clean, heavyInterference);
+    assert(!heavyResult.scores.empty());
+    assert(heavyResult.scores.front().score <= cleanResult.scores.front().score);
+
     wifi::ScanResult routerScan;
     routerScan.countryCode = "CN";
     routerScan.networks = {

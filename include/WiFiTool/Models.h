@@ -5,6 +5,15 @@
 
 namespace wifi {
 
+struct ScoringWeights {
+    double interference = 1.0;
+    double density = 1.0;
+    double strongSignal = 1.0;
+    double dfs = 1.0;
+    double regulatory = 1.0;
+    double stability = 1.0;
+};
+
 // Wi-Fi 所在频段。分析器目前只对 5 GHz 做 80 MHz 推荐，
 // 但扫描结果会同时展示 2.4 GHz / 5 GHz / 6 GHz，便于人工判断环境。
 enum class Band {

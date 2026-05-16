@@ -33,6 +33,8 @@ Then double-click `dist\WiFiChannelTool\wifi-channel-gui.exe`.
 
 The install folder includes the GUI, CLI, Qt runtime DLLs/plugins, docs, `tools\plink.exe` when present, and local `config.ini` when present.
 
+By default, the analyzer uses `CN` when no explicit country code or router country can be read. Scoring weights are configurable; the default value for each weight is `1.0`.
+
 ## Run
 
 ```powershell
@@ -67,6 +69,14 @@ router_password=your-router-admin-password
 router_hostkey=SHA256:your-plink-host-key
 plink_path=tools\plink.exe
 auto_apply=true
+
+[scoring]
+weight_interference=1.0
+weight_density=1.0
+weight_strong_signal=1.0
+weight_dfs=1.0
+weight_regulatory=1.0
+weight_stability=1.0
 ```
 
 `config.ini` is ignored by git because it contains credentials. The `router_hostkey` value is recommended for non-interactive Plink use; it pins the SSH host key so the tool can run safely in batch mode.
