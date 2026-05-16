@@ -89,7 +89,7 @@ The Qt Widgets GUI target is `wifi-channel-gui`. It provides:
 - Router 5 GHz radio status display.
 - Nearby network table.
 - 80 MHz candidate score table and bar chart.
-- 5 GHz channel occupancy chart showing estimated AP bandwidth spans and the recommended 80 MHz block.
+- Wi-Fi analyzer style occupancy chart with 2.4G/5.2G/5.5G/5.8G tabs, RSSI curves, per-channel load counts, and the recommended 80 MHz block.
 - Scan/analyze and apply-recommended-channel actions.
 - A sample-data mode for UI testing without touching real Wi-Fi or router settings.
 

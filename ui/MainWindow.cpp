@@ -6,15 +6,17 @@
 #include <QGroupBox>
 #include <QHeaderView>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <fstream>
 #include <cmath>
+#include <fstream>
 
 namespace {
 
@@ -84,6 +86,64 @@ int inferCenterChannel(int primaryChannel, int widthMHz) {
     return primaryChannel;
 }
 
+struct ChartBand {
+    const char* label = "";
+    int minChannel = 0;
+    int maxChannel = 0;
+    std::vector<int> ticks;
+};
+
+const std::array<ChartBand, 4>& chartBands() {
+    static const std::array<ChartBand, 4> bands = {{
+        {"2.4G", 1, 13, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}},
+        {"5.2G", 34, 66, {36, 40, 44, 48, 52, 56, 60, 64}},
+        {"5.5G", 98, 146, {100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144}},
+        {"5.8G", 147, 167, {149, 153, 157, 161, 165}},
+    }};
+    return bands;
+}
+
+int chartBandForChannel(int channel) {
+    if (channel >= 1 && channel <= 14) return 0;
+    if (channel >= 36 && channel <= 64) return 1;
+    if (channel >= 100 && channel <= 144) return 2;
+    if (channel >= 149 && channel <= 177) return 3;
+    return 1;
+}
+
+QColor networkColor(int index, int signalDbm) {
+    static const std::array<QColor, 12> palette = {
+        QColor("#22c55e"), QColor("#ef4444"), QColor("#3b82f6"), QColor("#eab308"),
+        QColor("#a855f7"), QColor("#ec4899"), QColor("#14b8a6"), QColor("#f97316"),
+        QColor("#84cc16"), QColor("#06b6d4"), QColor("#d946ef"), QColor("#f59e0b"),
+    };
+    QColor color = palette[static_cast<size_t>(index) % palette.size()];
+    const int alpha = signalDbm >= -55 ? 245 : (signalDbm >= -70 ? 220 : 185);
+    color.setAlpha(alpha);
+    return color;
+}
+
+struct CurveNetwork {
+    wifi::Network network;
+    int centerChannel = 0;
+    double lowChannel = 0.0;
+    double highChannel = 0.0;
+};
+
+CurveNetwork makeCurveNetwork(const wifi::Network& network) {
+    CurveNetwork curve;
+    curve.network = network;
+    const int channel = network.channel != 0 ? network.channel : wifi::frequencyToChannel(network.frequencyMHz);
+    const int widthMHz = normalizedWidth(network.widthMHz);
+    curve.centerChannel = inferCenterChannel(channel, widthMHz);
+
+    // 信道号之间约为 5 MHz 间隔，所以 80 MHz 曲线半宽约为 8 个信道号。
+    const double halfChannelWidth = std::max(2.0, static_cast<double>(widthMHz) / 10.0);
+    curve.lowChannel = static_cast<double>(curve.centerChannel) - halfChannelWidth;
+    curve.highChannel = static_cast<double>(curve.centerChannel) + halfChannelWidth;
+    return curve;
+}
+
 } // namespace
 
 ScoreChart::ScoreChart(QWidget* parent)
@@ -140,53 +200,98 @@ void ScoreChart::paintEvent(QPaintEvent*) {
 
 OccupancyChart::OccupancyChart(QWidget* parent)
     : QWidget(parent) {
-    setMinimumHeight(260);
+    setMinimumHeight(360);
 }
 
 void OccupancyChart::setData(wifi::ScanResult scan, std::vector<wifi::ChannelScore> scores) {
     scan_ = std::move(scan);
     scores_ = std::move(scores);
+    if (!scores_.empty()) {
+        selectedBand_ = chartBandForChannel(scores_.front().block.primaryChannel);
+    }
     update();
 }
 
 void OccupancyChart::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(rect(), QColor("#f7f8fa"));
+    painter.fillRect(rect(), QColor("#101214"));
 
-    const int left = 56;
+    const auto& bands = chartBands();
+    const ChartBand& band = bands[static_cast<size_t>(std::clamp(selectedBand_, 0, 3))];
+    const int tabTop = 12;
+    const int tabHeight = 34;
+    const int tabWidth = std::max(76, width() / 5);
+    const int tabGap = 8;
+    int tabX = 18;
+    QFont tabFont = painter.font();
+    tabFont.setPointSize(10);
+    tabFont.setBold(true);
+    painter.setFont(tabFont);
+    for (int i = 0; i < static_cast<int>(bands.size()); ++i) {
+        const QRect tabRect(tabX, tabTop, tabWidth, tabHeight);
+        const bool selected = i == selectedBand_;
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(selected ? QColor("#16a34a") : QColor("#252a31"));
+        painter.drawRoundedRect(tabRect, 16, 16);
+        painter.setPen(selected ? QColor("#f8fafc") : QColor("#a1a1aa"));
+        painter.drawText(tabRect, Qt::AlignCenter, bands[static_cast<size_t>(i)].label);
+        tabX += tabWidth + tabGap;
+    }
+
+    const int left = 58;
     const int right = 22;
-    const int top = 24;
-    const int bottom = 34;
+    const int top = 76;
+    const int bottom = 58;
     const int plotWidth = std::max(1, width() - left - right);
     const int plotHeight = std::max(1, height() - top - bottom);
-    const int minMHz = 5150;
-    const int maxMHz = 5850;
+    const int topDbm = -35;
+    const int bottomDbm = -95;
 
-    auto xForMHz = [&](int mhz) {
-        const double t = static_cast<double>(mhz - minMHz) / static_cast<double>(maxMHz - minMHz);
+    auto xForChannel = [&](double channel) {
+        const double t = (channel - static_cast<double>(band.minChannel)) /
+            static_cast<double>(band.maxChannel - band.minChannel);
         return left + static_cast<int>(std::round(std::clamp(t, 0.0, 1.0) * plotWidth));
     };
+    auto yForDbm = [&](double dbm) {
+        const double t = (static_cast<double>(topDbm) - dbm) / static_cast<double>(topDbm - bottomDbm);
+        return top + static_cast<int>(std::round(std::clamp(t, 0.0, 1.0) * plotHeight));
+    };
 
-    painter.setPen(QColor("#d1d5db"));
-    painter.drawRect(left, top, plotWidth, plotHeight);
+    painter.setPen(QColor("#75a3a3"));
+    painter.drawText(left, top - 24, plotWidth, 18, Qt::AlignLeft | Qt::AlignVCenter, "Signal strength (dBm)");
 
+    QPen gridPen(QColor(80, 80, 80), 1, Qt::DashLine);
+    QFont axisFont = painter.font();
+    axisFont.setPointSize(9);
+    axisFont.setBold(false);
+    painter.setFont(axisFont);
+    for (int dbm = -40; dbm >= -90; dbm -= 10) {
+        const int y = yForDbm(dbm);
+        painter.setPen(gridPen);
+        painter.drawLine(left, y, left + plotWidth, y);
+        painter.setPen(QColor("#9ca3af"));
+        painter.drawText(8, y - 9, 44, 18, Qt::AlignRight | Qt::AlignVCenter, QString::number(dbm));
+    }
+
+    // 推荐信道块用蓝绿色背景标出来，便于和实际 AP 曲线直接比较。
     for (const auto& score : scores_) {
-        if (score.block.centerFrequencyMHz <= 0 || score.block.widthMHz <= 0) {
+        if (score.block.widthMHz <= 0 || chartBandForChannel(score.block.primaryChannel) != selectedBand_) {
             continue;
         }
-        const int blockLow = score.block.centerFrequencyMHz - score.block.widthMHz / 2;
-        const int blockHigh = score.block.centerFrequencyMHz + score.block.widthMHz / 2;
+        const double halfWidth = static_cast<double>(score.block.widthMHz) / 10.0;
+        const double lowChannel = static_cast<double>(score.block.centerChannel) - halfWidth;
+        const double highChannel = static_cast<double>(score.block.centerChannel) + halfWidth;
         QRect blockRect(
-            xForMHz(blockLow),
+            xForChannel(lowChannel),
             top + 1,
-            std::max(2, xForMHz(blockHigh) - xForMHz(blockLow)),
+            std::max(2, xForChannel(highChannel) - xForChannel(lowChannel)),
             plotHeight - 2);
 
-        QColor fill = score.block.dfs ? QColor(245, 158, 11, 22) : QColor(37, 99, 235, 18);
+        QColor fill = score.block.dfs ? QColor(245, 158, 11, 26) : QColor(20, 184, 166, 24);
         if (!scores_.empty() && score.block.primaryChannel == scores_.front().block.primaryChannel) {
-            fill = QColor(37, 99, 235, 34);
-            painter.setPen(QPen(QColor("#2563eb"), 2));
+            fill = QColor(20, 184, 166, 48);
+            painter.setPen(QPen(QColor("#2dd4bf"), 2));
         } else {
             painter.setPen(Qt::NoPen);
         }
@@ -194,91 +299,108 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
         if (!scores_.empty() && score.block.primaryChannel == scores_.front().block.primaryChannel) {
             painter.drawRect(blockRect.adjusted(1, 1, -1, -1));
         }
-
-        painter.setPen(QColor("#6b7280"));
-        painter.drawText(blockRect.adjusted(4, 2, -4, -2), Qt::AlignTop | Qt::AlignLeft,
-            QString("Ch %1").arg(score.block.primaryChannel));
     }
 
-    std::vector<wifi::Network> networks;
+    std::vector<CurveNetwork> networks;
     for (const auto& network : scan_.networks) {
-        const int freq = network.frequencyMHz > 0 ? network.frequencyMHz : wifi::channelToFrequencyMHz(network.channel);
-        if (wifi::bandFromFrequency(freq) == wifi::Band::GHz5) {
-            networks.push_back(network);
+        const int channel = network.channel != 0 ? network.channel : wifi::frequencyToChannel(network.frequencyMHz);
+        if (channel != 0 && chartBandForChannel(channel) == selectedBand_) {
+            networks.push_back(makeCurveNetwork(network));
         }
     }
 
-    std::sort(networks.begin(), networks.end(), [](const wifi::Network& a, const wifi::Network& b) {
-        if (a.channel != b.channel) {
-            return a.channel < b.channel;
+    std::sort(networks.begin(), networks.end(), [](const CurveNetwork& a, const CurveNetwork& b) {
+        if (a.centerChannel != b.centerChannel) {
+            return a.centerChannel < b.centerChannel;
         }
-        return a.signalDbm > b.signalDbm;
+        return a.network.signalDbm > b.network.signalDbm;
     });
 
     if (networks.empty()) {
-        painter.setPen(QColor("#6b7280"));
-        painter.drawText(QRect(left, top, plotWidth, plotHeight), Qt::AlignCenter, "No detected 5 GHz APs");
+        painter.setPen(QColor("#9ca3af"));
+        painter.drawText(QRect(left, top, plotWidth, plotHeight), Qt::AlignCenter, "No detected APs in this band");
     } else {
-        const int rowGap = 5;
-        const int rowHeight = std::clamp((plotHeight - 18) / std::max<int>(1, networks.size()), 12, 24);
-        int row = 0;
-        for (const auto& network : networks) {
-            const int channel = network.channel != 0 ? network.channel : wifi::frequencyToChannel(network.frequencyMHz);
-            if (channel == 0) {
-                continue;
+        int index = 0;
+        for (const auto& curve : networks) {
+            const double peakDbm = std::clamp(static_cast<double>(curve.network.signalDbm), -92.0, -38.0);
+            const int baseY = yForDbm(-95);
+            const int peakY = yForDbm(peakDbm);
+            QPainterPath path;
+            constexpr int segments = 48;
+            for (int i = 0; i <= segments; ++i) {
+                const double t = static_cast<double>(i) / static_cast<double>(segments);
+                const double channel = curve.lowChannel + (curve.highChannel - curve.lowChannel) * t;
+                const double normalized = (t - 0.5) * 2.0;
+                const double arch = std::max(0.0, 1.0 - normalized * normalized);
+                const int x = xForChannel(channel);
+                const int y = baseY - static_cast<int>(std::round((baseY - peakY) * arch));
+                if (i == 0) {
+                    path.moveTo(x, y);
+                } else {
+                    path.lineTo(x, y);
+                }
             }
 
-            const int widthMHz = normalizedWidth(network.widthMHz);
-            const int centerMHz = wifi::channelToFrequencyMHz(inferCenterChannel(channel, widthMHz));
-            const int lowMHz = centerMHz - widthMHz / 2;
-            const int highMHz = centerMHz + widthMHz / 2;
-            const int y = top + 28 + row * (rowHeight + rowGap);
-            if (y + rowHeight > top + plotHeight - 4) {
-                break;
-            }
+            const QColor color = networkColor(index, curve.network.signalDbm);
+            painter.setPen(QPen(color, curve.network.signalDbm >= -55 ? 4 : 3));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(path);
 
-            const double strength = std::clamp((network.signalDbm + 90.0) / 45.0, 0.0, 1.0);
-            QColor color;
-            if (network.signalDbm >= -55) {
-                color = QColor(220, 38, 38);
-            } else if (network.signalDbm >= -70) {
-                color = QColor(245, 158, 11);
-            } else {
-                color = QColor(16, 185, 129);
-            }
-            color.setAlpha(90 + static_cast<int>(120 * strength));
-
-            QRect apRect(
-                xForMHz(lowMHz),
-                y,
-                std::max(4, xForMHz(highMHz) - xForMHz(lowMHz)),
-                rowHeight);
-            painter.setPen(QPen(QColor("#ffffff"), 1));
-            painter.setBrush(color);
-            painter.drawRoundedRect(apRect, 4, 4);
-
-            painter.setPen(QColor("#111827"));
+            painter.setPen(color);
             const QString label = QString("%1  Ch%2  %3 dBm")
-                .arg(qs(network.ssid.empty() ? "<hidden>" : network.ssid))
-                .arg(channel)
-                .arg(network.signalDbm);
-            painter.drawText(apRect.adjusted(6, 0, -6, 0), Qt::AlignVCenter | Qt::AlignLeft, label);
-            ++row;
+                .arg(qs(curve.network.ssid.empty() ? "<hidden>" : curve.network.ssid))
+                .arg(curve.centerChannel)
+                .arg(curve.network.signalDbm);
+            const int labelX = std::clamp(xForChannel(curve.centerChannel) - 44, left, left + plotWidth - 150);
+            painter.drawText(QRect(labelX, peakY - 24, 150, 20), Qt::AlignCenter, label);
+            ++index;
         }
     }
 
-    const std::vector<int> ticks = {36, 52, 100, 116, 132, 149, 161};
-    painter.setPen(QColor("#6b7280"));
-    for (const int ch : ticks) {
-        const int x = xForMHz(wifi::channelToFrequencyMHz(ch));
+    painter.setPen(QColor("#52525b"));
+    painter.drawLine(left, top + plotHeight, left + plotWidth, top + plotHeight);
+    painter.setPen(QColor("#9ca3af"));
+    painter.drawText(8, top + plotHeight + 10, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Ch");
+    painter.drawText(8, top + plotHeight + 34, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Load");
+
+    for (const int ch : band.ticks) {
+        const int x = xForChannel(ch);
         painter.drawLine(x, top + plotHeight, x, top + plotHeight + 5);
         painter.drawText(QRect(x - 24, top + plotHeight + 8, 48, 18), Qt::AlignCenter, QString::number(ch));
-    }
-    painter.drawText(8, top + plotHeight + 8, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Ch");
 
-    painter.setPen(QColor("#374151"));
-    painter.drawText(left, 4, plotWidth, 18, Qt::AlignLeft | Qt::AlignVCenter,
-        "5 GHz occupancy: red=strong, amber=medium, green=weak; blue outline=recommendation");
+        int load = 0;
+        for (const auto& curve : networks) {
+            if (static_cast<double>(ch) >= curve.lowChannel && static_cast<double>(ch) <= curve.highChannel) {
+                ++load;
+            }
+        }
+        QRect loadRect(x - 13, top + plotHeight + 32, 26, 20);
+        QColor loadColor = load == 0 ? QColor("#1f2937") : (load >= 5 ? QColor("#dc2626") : QColor("#0e7490"));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(loadColor);
+        painter.drawRoundedRect(loadRect, 4, 4);
+        painter.setPen(QColor("#f8fafc"));
+        painter.drawText(loadRect, Qt::AlignCenter, QString::number(load));
+    }
+}
+
+void OccupancyChart::mousePressEvent(QMouseEvent* event) {
+    const auto& bands = chartBands();
+    const int tabTop = 12;
+    const int tabHeight = 34;
+    const int tabWidth = std::max(76, width() / 5);
+    const int tabGap = 8;
+    int tabX = 18;
+    for (int i = 0; i < static_cast<int>(bands.size()); ++i) {
+        const QRect tabRect(tabX, tabTop, tabWidth, tabHeight);
+        if (tabRect.contains(event->pos())) {
+            selectedBand_ = i;
+            update();
+            return;
+        }
+        tabX += tabWidth + tabGap;
+    }
+    QWidget::mousePressEvent(event);
 }
 
 MainWindow::MainWindow(QWidget* parent)

@@ -11,7 +11,10 @@
 #include <QTableWidget>
 #include <QWidget>
 
+#include <array>
 #include <functional>
+
+class QMouseEvent;
 
 class ScoreChart final : public QWidget {
 public:
@@ -36,6 +39,9 @@ protected:
 private:
     wifi::ScanResult scan_;
     std::vector<wifi::ChannelScore> scores_;
+    int selectedBand_ = 1;
+
+    void mousePressEvent(QMouseEvent* event) override;
 };
 
 class MainWindow final : public QMainWindow {
