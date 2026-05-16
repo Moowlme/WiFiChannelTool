@@ -215,7 +215,7 @@ void OccupancyChart::setData(wifi::ScanResult scan, std::vector<wifi::ChannelSco
 void OccupancyChart::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(rect(), QColor("#101214"));
+    painter.fillRect(rect(), QColor("#ffffff"));
 
     const auto& bands = chartBands();
     const ChartBand& band = bands[static_cast<size_t>(std::clamp(selectedBand_, 0, 3))];
@@ -231,10 +231,10 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
     for (int i = 0; i < static_cast<int>(bands.size()); ++i) {
         const QRect tabRect(tabX, tabTop, tabWidth, tabHeight);
         const bool selected = i == selectedBand_;
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(selected ? QColor("#16a34a") : QColor("#252a31"));
+        painter.setPen(selected ? Qt::NoPen : QPen(QColor("#d1d5db"), 1));
+        painter.setBrush(selected ? QColor("#16a34a") : QColor("#f8fafc"));
         painter.drawRoundedRect(tabRect, 16, 16);
-        painter.setPen(selected ? QColor("#f8fafc") : QColor("#a1a1aa"));
+        painter.setPen(selected ? QColor("#ffffff") : QColor("#475569"));
         painter.drawText(tabRect, Qt::AlignCenter, bands[static_cast<size_t>(i)].label);
         tabX += tabWidth + tabGap;
     }
@@ -258,10 +258,17 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
         return top + static_cast<int>(std::round(std::clamp(t, 0.0, 1.0) * plotHeight));
     };
 
-    painter.setPen(QColor("#75a3a3"));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor("#fbfdff"));
+    painter.drawRoundedRect(QRect(left, top, plotWidth, plotHeight), 6, 6);
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(QColor("#e5e7eb"), 1));
+    painter.drawRoundedRect(QRect(left, top, plotWidth, plotHeight), 6, 6);
+
+    painter.setPen(QColor("#475569"));
     painter.drawText(left, top - 24, plotWidth, 18, Qt::AlignLeft | Qt::AlignVCenter, "Signal strength (dBm)");
 
-    QPen gridPen(QColor(80, 80, 80), 1, Qt::DashLine);
+    QPen gridPen(QColor("#e5e7eb"), 1, Qt::DashLine);
     QFont axisFont = painter.font();
     axisFont.setPointSize(9);
     axisFont.setBold(false);
@@ -270,7 +277,7 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
         const int y = yForDbm(dbm);
         painter.setPen(gridPen);
         painter.drawLine(left, y, left + plotWidth, y);
-        painter.setPen(QColor("#9ca3af"));
+        painter.setPen(QColor("#64748b"));
         painter.drawText(8, y - 9, 44, 18, Qt::AlignRight | Qt::AlignVCenter, QString::number(dbm));
     }
 
@@ -288,10 +295,10 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
             std::max(2, xForChannel(highChannel) - xForChannel(lowChannel)),
             plotHeight - 2);
 
-        QColor fill = score.block.dfs ? QColor(245, 158, 11, 26) : QColor(20, 184, 166, 24);
+        QColor fill = score.block.dfs ? QColor(245, 158, 11, 30) : QColor(20, 184, 166, 28);
         if (!scores_.empty() && score.block.primaryChannel == scores_.front().block.primaryChannel) {
-            fill = QColor(20, 184, 166, 48);
-            painter.setPen(QPen(QColor("#2dd4bf"), 2));
+            fill = QColor(20, 184, 166, 58);
+            painter.setPen(QPen(QColor("#0f766e"), 2));
         } else {
             painter.setPen(Qt::NoPen);
         }
@@ -317,7 +324,7 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
     });
 
     if (networks.empty()) {
-        painter.setPen(QColor("#9ca3af"));
+        painter.setPen(QColor("#64748b"));
         painter.drawText(QRect(left, top, plotWidth, plotHeight), Qt::AlignCenter, "No detected APs in this band");
     } else {
         int index = 0;
@@ -357,9 +364,9 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
         }
     }
 
-    painter.setPen(QColor("#52525b"));
+    painter.setPen(QColor("#cbd5e1"));
     painter.drawLine(left, top + plotHeight, left + plotWidth, top + plotHeight);
-    painter.setPen(QColor("#9ca3af"));
+    painter.setPen(QColor("#64748b"));
     painter.drawText(8, top + plotHeight + 10, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Ch");
     painter.drawText(8, top + plotHeight + 34, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Load");
 
@@ -375,11 +382,11 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
             }
         }
         QRect loadRect(x - 13, top + plotHeight + 32, 26, 20);
-        QColor loadColor = load == 0 ? QColor("#1f2937") : (load >= 5 ? QColor("#dc2626") : QColor("#0e7490"));
+        QColor loadColor = load == 0 ? QColor("#e2e8f0") : (load >= 5 ? QColor("#ef4444") : QColor("#0891b2"));
         painter.setPen(Qt::NoPen);
         painter.setBrush(loadColor);
         painter.drawRoundedRect(loadRect, 4, 4);
-        painter.setPen(QColor("#f8fafc"));
+        painter.setPen(load == 0 ? QColor("#334155") : QColor("#ffffff"));
         painter.drawText(loadRect, Qt::AlignCenter, QString::number(load));
     }
 }
