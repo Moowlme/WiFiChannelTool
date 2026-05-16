@@ -1,0 +1,10 @@
+{
+  "country": "US",
+  "currentChannel": 149,
+  "requestedBandwidthMHz": 80,
+  "networks": [
+    {"ssid": "Home-5G", "bssid": "00:11:22:33:44:55", "channel": 149, "frequencyMHz": 5745, "signalDbm": -43, "widthMHz": 80, "security": "WPA2"},
+    {"ssid": "Neighbor-A", "bssid": "10:11:22:33:44:55", "channel": 36, "frequencyMHz": 5180, "signalDbm": -67, "widthMHz": 80, "security": "WPA2"},
+    {"ssid": "Office", "bssid": "30:11:22:33:44:55", "channel": 100, "frequencyMHz": 5500, "signalDbm": -59, "widthMHz": 80, "security": "WPA3"}
+  ]
+}

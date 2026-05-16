@@ -1,0 +1,14 @@
+build*/
+build-*/
+out/
+.vs/
+CMakeUserPresets.json
+tools/*.exe
+*.user
+*.obj
+*.exe
+*.dll
+*.lib
+*.pdb
+config.ini
+**/config.ini
