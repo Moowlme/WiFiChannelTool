@@ -30,16 +30,21 @@ std::string ss(const QString& value) {
 
 QString bandLabel(const wifi::Network& network) {
     const int freq = network.frequencyMHz > 0 ? network.frequencyMHz : wifi::channelToFrequencyMHz(network.channel);
-    return qs(wifi::bandName(wifi::bandFromFrequency(freq)));
+    switch (wifi::bandFromFrequency(freq)) {
+    case wifi::Band::GHz2_4: return "2.4 GHz";
+    case wifi::Band::GHz5: return "5 GHz";
+    case wifi::Band::GHz6: return "6 GHz";
+    default: return "未知";
+    }
 }
 
 QString routerSummary(const wifi::RouterStatus& status) {
     if (!status.hasFiveGHzRadio) {
-        return "No 5 GHz radio found.";
+        return "未找到 5 GHz 无线射频。";
     }
 
     const auto& radio = status.fiveGHzRadio;
-    return QString("5 GHz: section=%1, channel=%2, country=%3, htmode=%4, BSSID=%5")
+    return QString("5 GHz：配置节=%1，信道=%2，国别码=%3，模式=%4，BSSID=%5")
         .arg(qs(radio.section))
         .arg(qs(radio.channel.empty() ? "-" : radio.channel))
         .arg(qs(radio.country.empty() ? "-" : radio.country))
@@ -172,7 +177,7 @@ void ScoreChart::paintEvent(QPaintEvent*) {
 
     if (scores_.empty()) {
         painter.setPen(QColor("#6b7280"));
-        painter.drawText(rect(), Qt::AlignCenter, "No score data");
+        painter.drawText(rect(), Qt::AlignCenter, "暂无评分数据");
         return;
     }
 
@@ -194,7 +199,7 @@ void ScoreChart::paintEvent(QPaintEvent*) {
         const QColor color = score.block.dfs ? QColor("#f59e0b") : QColor("#2563eb");
 
         painter.setPen(QColor("#111827"));
-        painter.drawText(12, y + 20, QString("Ch %1").arg(score.block.primaryChannel));
+        painter.drawText(12, y + 20, QString("信道 %1").arg(score.block.primaryChannel));
 
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor("#e5e7eb"));
@@ -275,7 +280,7 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
     painter.drawRoundedRect(QRect(left, top, plotWidth, plotHeight), 6, 6);
 
     painter.setPen(QColor("#475569"));
-    painter.drawText(left, top - 24, plotWidth, 18, Qt::AlignLeft | Qt::AlignVCenter, "Signal strength (dBm)");
+    painter.drawText(left, top - 24, plotWidth, 18, Qt::AlignLeft | Qt::AlignVCenter, "信号强度 (dBm)");
 
     QPen gridPen(QColor("#e5e7eb"), 1, Qt::DashLine);
     QFont axisFont = painter.font();
@@ -334,7 +339,7 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
 
     if (networks.empty()) {
         painter.setPen(QColor("#64748b"));
-        painter.drawText(QRect(left, top, plotWidth, plotHeight), Qt::AlignCenter, "No detected APs in this band");
+        painter.drawText(QRect(left, top, plotWidth, plotHeight), Qt::AlignCenter, "该频段暂无扫描到的 AP");
     } else {
         int index = 0;
         for (const auto& curve : networks) {
@@ -363,8 +368,8 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
             painter.drawPath(path);
 
             painter.setPen(color);
-            const QString label = QString("%1  Ch%2  %3 dBm")
-                .arg(qs(curve.network.ssid.empty() ? "<hidden>" : curve.network.ssid))
+            const QString label = QString("%1  信道%2  %3 dBm")
+                .arg(qs(curve.network.ssid.empty() ? "<隐藏>" : curve.network.ssid))
                 .arg(curve.centerChannel)
                 .arg(curve.network.signalDbm);
             const int labelX = std::clamp(xForChannel(curve.centerChannel) - 44, left, left + plotWidth - 150);
@@ -376,8 +381,8 @@ void OccupancyChart::paintEvent(QPaintEvent*) {
     painter.setPen(QColor("#cbd5e1"));
     painter.drawLine(left, top + plotHeight, left + plotWidth, top + plotHeight);
     painter.setPen(QColor("#64748b"));
-    painter.drawText(8, top + plotHeight + 10, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Ch");
-    painter.drawText(8, top + plotHeight + 34, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "Load");
+    painter.drawText(8, top + plotHeight + 10, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "信道");
+    painter.drawText(8, top + plotHeight + 34, 44, 18, Qt::AlignRight | Qt::AlignVCenter, "占用");
 
     for (const int ch : band.ticks) {
         const int x = xForChannel(ch);
@@ -426,12 +431,14 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 void MainWindow::buildUi() {
+    setWindowTitle("WiFi 信道分析与切换工具");
+
     auto* central = new QWidget(this);
     auto* root = new QVBoxLayout(central);
     root->setContentsMargins(12, 12, 12, 12);
     root->setSpacing(10);
 
-    auto* routerBox = new QGroupBox("Router connection");
+    auto* routerBox = new QGroupBox("路由器连接");
     auto* routerForm = new QFormLayout(routerBox);
     hostEdit_ = new QLineEdit;
     userEdit_ = new QLineEdit;
@@ -439,21 +446,21 @@ void MainWindow::buildUi() {
     hostKeyEdit_ = new QLineEdit;
     plinkEdit_ = new QLineEdit;
     countryEdit_ = new QLineEdit;
-    sampleCheck_ = new QCheckBox("Use sample data instead of real Wi-Fi scan");
+    sampleCheck_ = new QCheckBox("使用样例数据，不执行真实 Wi-Fi 扫描");
     passwordEdit_->setEchoMode(QLineEdit::Password);
-    routerForm->addRow("Router IP", hostEdit_);
-    routerForm->addRow("User", userEdit_);
-    routerForm->addRow("Password", passwordEdit_);
-    routerForm->addRow("SSH host key", hostKeyEdit_);
-    routerForm->addRow("Plink path", plinkEdit_);
-    routerForm->addRow("Country override", countryEdit_);
+    routerForm->addRow("路由器 IP", hostEdit_);
+    routerForm->addRow("账号", userEdit_);
+    routerForm->addRow("密码", passwordEdit_);
+    routerForm->addRow("SSH 主机密钥", hostKeyEdit_);
+    routerForm->addRow("Plink 路径", plinkEdit_);
+    routerForm->addRow("国别码覆盖", countryEdit_);
     routerForm->addRow("", sampleCheck_);
 
     auto* buttonRow = new QHBoxLayout;
-    readRouterButton_ = new QPushButton("Read router");
-    scanButton_ = new QPushButton("Scan and analyze");
-    applyButton_ = new QPushButton("Apply recommended channel");
-    saveConfigButton_ = new QPushButton("Save config");
+    readRouterButton_ = new QPushButton("读取路由器");
+    scanButton_ = new QPushButton("扫描并分析");
+    applyButton_ = new QPushButton("应用推荐信道");
+    saveConfigButton_ = new QPushButton("保存配置");
     buttonRow->addWidget(readRouterButton_);
     buttonRow->addWidget(scanButton_);
     buttonRow->addWidget(applyButton_);
@@ -462,7 +469,7 @@ void MainWindow::buildUi() {
     routerForm->addRow(buttonRow);
     root->addWidget(routerBox);
 
-    auto* weightsBox = new QGroupBox("Scoring weights");
+    auto* weightsBox = new QGroupBox("评分权重");
     auto* weightsForm = new QFormLayout(weightsBox);
     interferenceWeightEdit_ = makeWeightSpinBox();
     densityWeightEdit_ = makeWeightSpinBox();
@@ -470,17 +477,17 @@ void MainWindow::buildUi() {
     dfsWeightEdit_ = makeWeightSpinBox();
     regulatoryWeightEdit_ = makeWeightSpinBox();
     stabilityWeightEdit_ = makeWeightSpinBox();
-    weightsForm->addRow("Interference", interferenceWeightEdit_);
-    weightsForm->addRow("Density", densityWeightEdit_);
-    weightsForm->addRow("Strong signal", strongSignalWeightEdit_);
-    weightsForm->addRow("DFS risk", dfsWeightEdit_);
-    weightsForm->addRow("Regulatory risk", regulatoryWeightEdit_);
-    weightsForm->addRow("Stability", stabilityWeightEdit_);
+    weightsForm->addRow("干扰强度", interferenceWeightEdit_);
+    weightsForm->addRow("网络密度", densityWeightEdit_);
+    weightsForm->addRow("强信号惩罚", strongSignalWeightEdit_);
+    weightsForm->addRow("DFS 风险", dfsWeightEdit_);
+    weightsForm->addRow("法规风险", regulatoryWeightEdit_);
+    weightsForm->addRow("稳定性偏好", stabilityWeightEdit_);
     root->addWidget(weightsBox);
 
-    routerInfoLabel_ = new QLabel("Router status: not loaded");
+    routerInfoLabel_ = new QLabel("路由器状态：未读取");
     routerInfoLabel_->setWordWrap(true);
-    recommendationLabel_ = new QLabel("Recommendation: none");
+    recommendationLabel_ = new QLabel("推荐结果：暂无");
     recommendationLabel_->setWordWrap(true);
     root->addWidget(routerInfoLabel_);
     root->addWidget(recommendationLabel_);
@@ -489,17 +496,17 @@ void MainWindow::buildUi() {
     auto* leftTabs = new QTabWidget;
     networksTable_ = new QTableWidget;
     networksTable_->setColumnCount(7);
-    networksTable_->setHorizontalHeaderLabels({"SSID", "BSSID", "Channel", "Band", "RSSI", "Width", "Security"});
+    networksTable_->setHorizontalHeaderLabels({"SSID", "BSSID", "信道", "频段", "RSSI", "带宽", "安全"});
     networksTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     networksTable_->setAlternatingRowColors(true);
-    leftTabs->addTab(networksTable_, "Nearby networks");
+    leftTabs->addTab(networksTable_, "附近网络");
 
     scoresTable_ = new QTableWidget;
     scoresTable_->setColumnCount(8);
-    scoresTable_->setHorizontalHeaderLabels({"Primary", "Center", "DFS", "Score", "Overlap", "Load", "Risk", "Note"});
+    scoresTable_->setHorizontalHeaderLabels({"主信道", "中心", "DFS", "评分", "重叠", "负载", "风险", "说明"});
     scoresTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     scoresTable_->setAlternatingRowColors(true);
-    leftTabs->addTab(scoresTable_, "Channel scores");
+    leftTabs->addTab(scoresTable_, "信道评分");
 
     auto* rightPanel = new QWidget;
     auto* rightLayout = new QVBoxLayout(rightPanel);
@@ -508,11 +515,11 @@ void MainWindow::buildUi() {
     logEdit_ = new QPlainTextEdit;
     logEdit_->setReadOnly(true);
     logEdit_->setMinimumHeight(220);
-    rightLayout->addWidget(new QLabel("Channel occupancy"));
+    rightLayout->addWidget(new QLabel("信道占用"));
     rightLayout->addWidget(occupancyChart_);
-    rightLayout->addWidget(new QLabel("Candidate scores"));
+    rightLayout->addWidget(new QLabel("候选评分"));
     rightLayout->addWidget(scoreChart_);
-    rightLayout->addWidget(new QLabel("Run log"));
+    rightLayout->addWidget(new QLabel("运行日志"));
     rightLayout->addWidget(logEdit_);
 
     splitter->addWidget(leftTabs);
@@ -522,7 +529,7 @@ void MainWindow::buildUi() {
     root->addWidget(splitter, 1);
 
     setCentralWidget(central);
-    statusBar()->showMessage("Ready");
+    statusBar()->showMessage("就绪");
 
     connect(readRouterButton_, &QPushButton::clicked, this, [this] { runReadRouter(); });
     connect(scanButton_, &QPushButton::clicked, this, [this] { runScanAndAnalyze(); });
@@ -555,18 +562,18 @@ void MainWindow::loadConfigToUi() {
     stabilityWeightEdit_->setValue(config_.scoringWeights.stability);
 
     if (config_.loaded) {
-        appendLog(QString("Loaded config: %1").arg(QString::fromStdString(config_.path.string())));
+        appendLog(QString("已加载配置：%1").arg(QString::fromStdString(config_.path.string())));
     } else {
-        appendLog("No config.ini found. Fill the router fields and save config if needed.");
+        appendLog("未找到 config.ini。可填写路由器信息后保存配置。");
     }
 }
 
 void MainWindow::saveConfigFromUi() {
-    runGuarded("Save config", [this] {
+    runGuarded("保存配置", [this] {
         const auto path = std::filesystem::current_path() / "config.ini";
         std::ofstream output(path);
         if (!output) {
-            throw std::runtime_error("Cannot write config.ini.");
+            throw std::runtime_error("无法写入 config.ini。");
         }
 
         output << "[router]\n";
@@ -584,7 +591,7 @@ void MainWindow::saveConfigFromUi() {
         output << "weight_dfs=" << dfsWeightEdit_->value() << "\n";
         output << "weight_regulatory=" << regulatoryWeightEdit_->value() << "\n";
         output << "weight_stability=" << stabilityWeightEdit_->value() << "\n";
-        appendLog(QString("Saved config: %1").arg(QString::fromStdString(path.string())));
+        appendLog(QString("已保存配置：%1").arg(QString::fromStdString(path.string())));
     });
 }
 
@@ -615,33 +622,33 @@ wifi::AppRunOptions MainWindow::runOptionsFromUi(bool readRouter, bool applyRout
 }
 
 void MainWindow::runReadRouter() {
-    runGuarded("Read router", [this] {
+    runGuarded("读取路由器", [this] {
         wifi::AppRunOptions options = runOptionsFromUi(true, false);
         options.useSampleScan = true;
         wifi::AppController controller;
         lastResult_ = controller.run(options);
         hasResult_ = true;
         renderRouterStatus(lastResult_.routerBefore);
-        appendLog("Router information loaded.");
+        appendLog("路由器信息读取完成。");
     });
 }
 
 void MainWindow::runScanAndAnalyze() {
-    runGuarded("Scan and analyze", [this] {
+    runGuarded("扫描并分析", [this] {
         wifi::AppController controller;
         lastResult_ = controller.run(runOptionsFromUi(true, false));
         hasResult_ = true;
         renderResult(lastResult_);
-        appendLog("Scan and analysis completed.");
+        appendLog("扫描与分析完成。");
     });
 }
 
 void MainWindow::runApplyRecommendation() {
-    runGuarded("Apply channel", [this] {
+    runGuarded("应用信道", [this] {
         const auto answer = QMessageBox::question(
             this,
-            "Confirm channel change",
-            "The tool will rescan and set the router 5 GHz channel to the current recommendation. Continue?");
+            "确认切换信道",
+            "工具将重新扫描，并把路由器 5 GHz 信道设置为当前推荐值。是否继续？");
         if (answer != QMessageBox::Yes) {
             return;
         }
@@ -651,8 +658,8 @@ void MainWindow::runApplyRecommendation() {
         hasResult_ = true;
         renderResult(lastResult_);
         appendLog(lastResult_.routerChanged
-            ? "Router channel updated."
-            : "Router already matches the recommendation; Wi-Fi reload was skipped.");
+            ? "路由器信道已更新。"
+            : "路由器已在推荐信道，已跳过 Wi-Fi 重载。");
     });
 }
 
@@ -665,36 +672,36 @@ void MainWindow::renderResult(const wifi::AppRunResult& result) {
 
     if (!result.analysis.scores.empty()) {
         const auto& rec = result.analysis.recommendation;
-        recommendationLabel_->setText(QString("Recommendation: Primary %1 / Center %2 / %3 / Score %4 / Country %5")
+        recommendationLabel_->setText(QString("推荐结果：主信道 %1 / 中心 %2 / %3 / 评分 %4 / 国别码 %5")
             .arg(rec.block.primaryChannel)
             .arg(rec.block.centerChannel)
-            .arg(rec.block.dfs ? "DFS" : "non-DFS")
+            .arg(rec.block.dfs ? "DFS" : "非 DFS")
             .arg(rec.score, 0, 'f', 1)
             .arg(qs(result.analysisScan.countryCode.empty() ? "UNKNOWN" : result.analysisScan.countryCode)));
     }
 
     if (result.hiddenManagedBssids > 0) {
-        appendLog(QString("Excluded %1 managed router 5 GHz BSSID(s) from display and scoring.")
+        appendLog(QString("已从展示和评分中排除 %1 个受管路由器 5 GHz BSSID。")
             .arg(result.hiddenManagedBssids));
     }
     for (const auto& warning : result.analysis.warnings) {
-        appendLog(QString("Warning: %1").arg(qs(warning)));
+        appendLog(QString("警告：%1").arg(qs(warning)));
     }
 }
 
 void MainWindow::renderRouterStatus(const std::optional<wifi::RouterStatus>& status) {
     if (!status) {
-        routerInfoLabel_->setText("Router status: not loaded");
+        routerInfoLabel_->setText("路由器状态：未读取");
         return;
     }
-    routerInfoLabel_->setText("Router status: " + routerSummary(*status));
+    routerInfoLabel_->setText("路由器状态：" + routerSummary(*status));
 }
 
 void MainWindow::renderNetworks(const wifi::ScanResult& scan) {
     networksTable_->setRowCount(static_cast<int>(scan.networks.size()));
     for (int row = 0; row < static_cast<int>(scan.networks.size()); ++row) {
         const auto& network = scan.networks[row];
-        setTableText(networksTable_, row, 0, qs(network.ssid.empty() ? "<hidden>" : network.ssid));
+        setTableText(networksTable_, row, 0, qs(network.ssid.empty() ? "<隐藏>" : network.ssid));
         setTableText(networksTable_, row, 1, qs(network.bssid.empty() ? "-" : network.bssid));
         setTableText(networksTable_, row, 2, QString::number(network.channel));
         setTableText(networksTable_, row, 3, bandLabel(network));
@@ -712,7 +719,7 @@ void MainWindow::renderScores(const wifi::AnalysisResult& analysis) {
         const double riskPenalty = score.dfsPenalty + score.regulatoryPenalty;
         setTableText(scoresTable_, row, 0, QString::number(score.block.primaryChannel));
         setTableText(scoresTable_, row, 1, QString::number(score.block.centerChannel));
-        setTableText(scoresTable_, row, 2, score.block.dfs ? "yes" : "no");
+        setTableText(scoresTable_, row, 2, score.block.dfs ? "是" : "否");
         setTableText(scoresTable_, row, 3, QString::number(score.score, 'f', 1));
         setTableText(scoresTable_, row, 4, QString::number(score.overlappingNetworks));
         setTableText(scoresTable_, row, 5, QString::number(loadPenalty, 'f', 1));
@@ -729,21 +736,21 @@ void MainWindow::appendLog(const QString& text) {
 
 void MainWindow::runGuarded(const QString& actionName, const std::function<void()>& action) {
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    statusBar()->showMessage(actionName + "...");
+    statusBar()->showMessage(actionName + "中...");
     readRouterButton_->setEnabled(false);
     scanButton_->setEnabled(false);
     applyButton_->setEnabled(false);
     saveConfigButton_->setEnabled(false);
 
     try {
-        appendLog(actionName + " started.");
+        appendLog(actionName + "已开始。");
         action();
-        statusBar()->showMessage(actionName + " completed", 5000);
+        statusBar()->showMessage(actionName + "完成", 5000);
     } catch (const std::exception& ex) {
         const QString message = QString::fromUtf8(ex.what());
-        appendLog(actionName + " failed: " + message);
-        QMessageBox::critical(this, actionName + " failed", message);
-        statusBar()->showMessage(actionName + " failed", 5000);
+        appendLog(actionName + "失败：" + message);
+        QMessageBox::critical(this, actionName + "失败", message);
+        statusBar()->showMessage(actionName + "失败", 5000);
     }
 
     readRouterButton_->setEnabled(true);

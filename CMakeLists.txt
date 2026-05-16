@@ -45,7 +45,7 @@ add_executable(wifi-channel-tests tests/AnalyzerTests.cpp)
 target_link_libraries(wifi-channel-tests PRIVATE wifi_channel_core)
 
 install(TARGETS wifi-channel-tool RUNTIME DESTINATION .)
-install(FILES README.md TECHNICAL_DETAILS.md SCORING_STANDARD.md config.example.ini DESTINATION .)
+install(FILES README.md TECHNICAL_DETAILS.md SCORING_STANDARD.md BACKEND_API_CN.md config.example.ini DESTINATION .)
 install(DIRECTORY sample DESTINATION .)
 
 if(WIFI_TOOL_BUILD_QT)

@@ -6,23 +6,26 @@
 
 namespace wifi {
 
-// 负责把扫描结果转换成候选 80 MHz 信道的评分。
-// 这个类不依赖 Windows/Linux 平台 API，便于单元测试和后续接入 GUI。
+// 纯算法层：把 ScanResult 转换为 5 GHz / 80 MHz 候选信道评分。
+// 该类不访问系统 WLAN API，也不连接路由器，适合被 CLI、GUI、服务端或单元测试复用。
 class Analyzer {
 public:
-    // 对一次扫描结果做完整分析，并返回按分数排序的候选列表和最终推荐。
+    // 对一次扫描结果做完整分析。
+    //
+    // scan:
+    //   调用方提供的扫描结果。2.4 GHz 网络会保留在展示数据中，但不会参与 5 GHz 评分。
+    // weights:
+    //   评分权重，默认全为 1.0。传入负数、NaN 等异常值时实现会回退到 1.0。
+    //
+    // 返回:
+    //   scores 按分数降序排列；recommendation 为 scores.front()；warnings 透传扫描警告。
     AnalysisResult analyze(const ScanResult& scan, const ScoringWeights& weights = {}) const;
 
 private:
-    // 按国家/地区构造候选 80 MHz 信道块，并应用保守的法规过滤。
     std::vector<ChannelBlock> buildCandidateBlocks(const std::string& countryCode) const;
-    // 将 RSSI 转成可解释的扣分。强信号 AP 的影响明显高于弱信号 AP。
     static double networkPenaltyDbm(int signalDbm);
-    // 计算某个网络与候选 80 MHz 块的频谱重叠比例。
     static double overlapRatio80MHz(const ChannelBlock& block, const Network& network);
-    // 是否存在任何频谱重叠。
     static bool overlaps80MHz(const ChannelBlock& block, const Network& network);
-    // 将异常/未知带宽归一化到评分支持的 20/40/80/160 MHz 档位。
     static int normalizedWidth(int widthMHz);
 };
 

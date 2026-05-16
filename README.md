@@ -35,6 +35,8 @@ The install folder includes the GUI, CLI, Qt runtime DLLs/plugins, docs, `tools\
 
 By default, the analyzer uses `CN` when no explicit country code or router country can be read. Scoring weights are configurable; the default value for each weight is `1.0`.
 
+Backend integration details are documented in `BACKEND_API_CN.md`.
+
 ## Run
 
 ```powershell
