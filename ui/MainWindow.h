@@ -25,6 +25,19 @@ private:
     std::vector<wifi::ChannelScore> scores_;
 };
 
+class OccupancyChart final : public QWidget {
+public:
+    explicit OccupancyChart(QWidget* parent = nullptr);
+    void setData(wifi::ScanResult scan, std::vector<wifi::ChannelScore> scores);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    wifi::ScanResult scan_;
+    std::vector<wifi::ChannelScore> scores_;
+};
+
 class MainWindow final : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
@@ -41,6 +54,7 @@ private:
     QLabel* recommendationLabel_ = nullptr;
     QTableWidget* networksTable_ = nullptr;
     QTableWidget* scoresTable_ = nullptr;
+    OccupancyChart* occupancyChart_ = nullptr;
     ScoreChart* scoreChart_ = nullptr;
     QPlainTextEdit* logEdit_ = nullptr;
     QPushButton* readRouterButton_ = nullptr;
