@@ -21,12 +21,17 @@ cmake --build build-qt-shared --config Release
 ctest --test-dir build-qt-shared -C Release --output-on-failure
 ```
 
-Before launching the GUI from a plain shell, activate Conan's runtime environment so Qt DLLs and plugins are on `PATH`:
+To create a double-clickable folder, run CMake install:
 
 ```powershell
-.\build-conan-shared\conanrun.bat
-.\build-qt-shared\Release\wifi-channel-gui.exe
+cmake -S . -B build-qt-shared -G "Visual Studio 18 2026" -A x64 -DCMAKE_TOOLCHAIN_FILE=build-conan-shared\conan_toolchain.cmake -DWIFI_TOOL_BUILD_QT=ON -DCMAKE_INSTALL_PREFIX=dist\WiFiChannelTool
+cmake --build build-qt-shared --config Release
+cmake --install build-qt-shared --config Release
 ```
+
+Then double-click `dist\WiFiChannelTool\wifi-channel-gui.exe`.
+
+The install folder includes the GUI, CLI, Qt runtime DLLs/plugins, docs, `tools\plink.exe` when present, and local `config.ini` when present.
 
 ## Run
 

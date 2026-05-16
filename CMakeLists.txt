@@ -5,6 +5,8 @@ project(WiFiChannelTool
     DESCRIPTION "Cross-platform 5 GHz Wi-Fi channel analyzer"
     LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 option(WIFI_TOOL_BUILD_QT "Build Qt desktop GUI" ON)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -42,6 +44,10 @@ target_link_libraries(wifi-channel-tool PRIVATE wifi_channel_core)
 add_executable(wifi-channel-tests tests/AnalyzerTests.cpp)
 target_link_libraries(wifi-channel-tests PRIVATE wifi_channel_core)
 
+install(TARGETS wifi-channel-tool RUNTIME DESTINATION .)
+install(FILES README.md TECHNICAL_DETAILS.md SCORING_STANDARD.md config.example.ini DESTINATION .)
+install(DIRECTORY sample DESTINATION .)
+
 if(WIFI_TOOL_BUILD_QT)
     find_package(Qt6 QUIET COMPONENTS Widgets)
     if(Qt6_FOUND)
@@ -55,9 +61,51 @@ if(WIFI_TOOL_BUILD_QT)
         if(MSVC)
             target_compile_options(wifi-channel-gui PRIVATE /utf-8)
         endif()
+        install(TARGETS wifi-channel-gui RUNTIME DESTINATION .)
+
+        if(WIN32)
+            get_target_property(QT_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
+            get_filename_component(QT_BIN_DIR "${QT_QMAKE_EXECUTABLE}" DIRECTORY)
+            find_program(WINDEPLOYQT_EXECUTABLE NAMES windeployqt6 windeployqt HINTS "${QT_BIN_DIR}")
+            if(WINDEPLOYQT_EXECUTABLE)
+                install(CODE "
+                    message(STATUS \"Deploying Qt runtime with windeployqt\")
+                    execute_process(
+                        COMMAND \"${WINDEPLOYQT_EXECUTABLE}\"
+                                --release
+                                --no-translations
+                                --no-system-d3d-compiler
+                                --no-compiler-runtime
+                                \"\${CMAKE_INSTALL_PREFIX}/wifi-channel-gui.exe\"
+                        RESULT_VARIABLE deploy_result
+                    )
+                    if(NOT deploy_result EQUAL 0)
+                        message(FATAL_ERROR \"windeployqt failed with exit code \${deploy_result}\")
+                    endif()
+                ")
+            else()
+                message(WARNING "windeployqt was not found; install output may not run by double-click.")
+            endif()
+        endif()
     else()
         message(STATUS "Qt6 Widgets was not found; wifi-channel-gui target will not be built.")
     endif()
+endif()
+
+if(WIN32)
+    install(CODE "
+        set(source_plink \"${CMAKE_SOURCE_DIR}/tools/plink.exe\")
+        if(EXISTS \"\${source_plink}\")
+            file(INSTALL \"\${source_plink}\" DESTINATION \"\${CMAKE_INSTALL_PREFIX}/tools\")
+        endif()
+
+        set(local_config \"${CMAKE_SOURCE_DIR}/config.ini\")
+        if(EXISTS \"\${local_config}\")
+            file(INSTALL \"\${local_config}\" DESTINATION \"\${CMAKE_INSTALL_PREFIX}\")
+        else()
+            file(COPY_FILE \"${CMAKE_SOURCE_DIR}/config.example.ini\" \"\${CMAKE_INSTALL_PREFIX}/config.ini\")
+        endif()
+    ")
 endif()
 
 if(MSVC)
